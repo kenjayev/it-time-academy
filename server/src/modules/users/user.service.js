@@ -16,6 +16,10 @@ async function userTarget(data, actor, fallbackBranchId) {
   if (!role) throw new AppError('Role topilmadi.', 422);
   if (actor.branchId && role.code === 'SUPER_ADMIN')
     throw new AppError('Filial foydalanuvchisi Super Admin role’ini bera olmaydi.', 403);
+  if (role.code === 'SUPER_ADMIN' && branchId)
+    throw new AppError('Super Admin barcha filiallar scope’ida bo‘lishi kerak.', 422);
+  if (role.code !== 'SUPER_ADMIN' && !branchId)
+    throw new AppError('Bu role uchun filialni tanlash majburiy.', 422);
   if (data.employeeId) {
     const employee = await prisma.employee.findFirst({
       where: { id: data.employeeId, deletedAt: null },
