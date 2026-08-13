@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+:root {
+  --background: #f7f8fa;
+  --foreground: #17191c;
+  --surface: #ffffff;
+  --surface-muted: #f2f4f7;
+  --border: #e2e6ea;
+  --muted: #697386;
+  --primary: #1f6f5c;
+  --danger: #bd3737;
+  --warning: #a86613;
+  --radius: 0.7rem;
+}
+
+* {
+  border-color: var(--border);
+}
+html {
+  background: var(--background);
+}
+body {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+::selection {
+  background: #cde7df;
+  color: #143d34;
+}
+.data-scrollbar {
+  scrollbar-color: #c4cad3 transparent;
+  scrollbar-width: thin;
+}
+.data-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.data-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #c4cad3;
+  background-clip: padding-box;
+}
+.data-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.page-enter {
+  animation: enter 0.18s ease-out;
+}

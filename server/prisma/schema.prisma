@@ -1,0 +1,666 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BranchStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PositionStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  DISMISSED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum RuleCategory {
+  KPI
+  BONUS
+  PENALTY
+  ALLOWANCE
+  COMMISSION
+  REWARD
+  DEDUCTION
+}
+
+enum InputType {
+  PERCENTAGE
+  COUNT
+  MONEY
+  HOURS
+  DAYS
+  BOOLEAN
+  DATE
+  SELECT
+}
+
+enum CalculationType {
+  FIXED
+  PER_UNIT
+  RANGE
+  PERCENTAGE
+  PERCENTAGE_OF_SALARY
+  PERCENTAGE_OF_DAILY_SALARY
+  BOOLEAN
+  TENURE
+  DATE_DEADLINE
+  TIERED
+  SELECT
+}
+
+enum ResultType {
+  BONUS
+  PENALTY
+  NONE
+  WARNING
+  INTERVIEW
+  DISMISSAL_WARNING
+}
+
+enum AmountType {
+  FIXED
+  PER_UNIT
+  RATE
+}
+
+enum Recurrence {
+  ONCE
+  DAILY
+  WEEKLY
+  MONTHLY
+  EVENT
+}
+
+enum PayrollPeriodStatus {
+  DRAFT
+  OPEN
+  CALCULATED
+  APPROVED
+  PAID
+  CLOSED
+}
+
+enum PayrollStatus {
+  DRAFT
+  CALCULATED
+  APPROVED
+  PAID
+  CLOSED
+}
+
+enum PayrollItemType {
+  BASE_SALARY
+  KPI_BONUS
+  KPI_PENALTY
+  MANUAL_BONUS
+  MANUAL_PENALTY
+  OVERTIME
+  HOLIDAY_WORK
+  SUNDAY_WORK
+  CERTIFICATE
+  TENURE
+  COMMISSION
+  ADVANCE
+  OTHER
+}
+
+enum AdjustmentType {
+  BONUS
+  PENALTY
+}
+
+enum AdvanceStatus {
+  PENDING
+  APPLIED
+  CANCELLED
+}
+
+enum LedgerDirection {
+  EARN
+  SPEND
+  ADJUST
+}
+
+enum BranchRewardStatus {
+  DRAFT
+  APPROVED
+  SPENT
+  CANCELLED
+}
+
+enum SalaryReviewStatus {
+  DUE
+  IN_REVIEW
+  COMPLETED
+  SKIPPED
+}
+
+model Branch {
+  id                String         @id @default(cuid())
+  name              String
+  code              String         @unique
+  address           String?
+  phone             String?
+  managerEmployeeId String?        @unique
+  status            BranchStatus   @default(ACTIVE)
+  studentCount      Int            @default(0)
+  type              String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  deletedAt         DateTime?
+  managerEmployee   Employee?      @relation("BranchManager", fields: [managerEmployeeId], references: [id], onDelete: SetNull)
+  employees         Employee[]     @relation("BranchEmployees")
+  users             User[]
+  groups            Group[]
+  kpiBranches       KpiBranch[]
+  branchRewards     BranchReward[]
+  auditLogs         AuditLog[]
+
+  @@index([status, deletedAt])
+  @@map("branches")
+}
+
+model Position {
+  id           String         @id @default(cuid())
+  name         String
+  code         String         @unique
+  description  String?
+  status       PositionStatus @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+  employees    Employee[]
+  kpiPositions KpiPosition[]
+
+  @@index([status, deletedAt])
+  @@map("positions")
+}
+
+model Employee {
+  id                String                  @id @default(cuid())
+  firstName         String
+  lastName          String
+  middleName        String?
+  pinfl             String                  @unique
+  primaryPhone      String
+  secondaryPhone    String?
+  relativePhone     String?
+  email             String?                 @unique
+  photoUrl          String?
+  birthDate         DateTime?               @db.Date
+  gender            Gender?
+  positionId        String
+  branchId          String
+  hireDate          DateTime                @db.Date
+  terminationDate   DateTime?               @db.Date
+  status            EmployeeStatus          @default(ACTIVE)
+  fixedSalary       Decimal                 @default(0) @db.Decimal(18, 2)
+  rating            Decimal                 @default(0) @db.Decimal(5, 2)
+  notes             String?
+  probationEndsAt   DateTime?               @db.Date
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  deletedAt         DateTime?
+  position          Position                @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  branch            Branch                  @relation("BranchEmployees", fields: [branchId], references: [id], onDelete: Restrict)
+  managedBranch     Branch?                 @relation("BranchManager")
+  user              User?
+  salaryHistory     EmployeeSalaryHistory[]
+  employeeGroups    EmployeeGroup[]
+  kpiTargets        KpiEmployee[]
+  kpiResults        KpiResult[]
+  payrolls          Payroll[]
+  manualAdjustments ManualAdjustment[]
+  advances          Advance[]
+  coinLedger        CoinLedger[]
+  salaryReviews     SalaryReview[]
+
+  @@index([branchId, status, deletedAt])
+  @@index([positionId, status])
+  @@index([firstName, lastName])
+  @@map("employees")
+}
+
+model EmployeeSalaryHistory {
+  id            String    @id @default(cuid())
+  employeeId    String
+  amount        Decimal   @db.Decimal(18, 2)
+  effectiveFrom DateTime  @db.Date
+  effectiveTo   DateTime? @db.Date
+  changedById   String?
+  reason        String?
+  createdAt     DateTime  @default(now())
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  changedBy     User?     @relation("SalaryChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, effectiveFrom, effectiveTo])
+  @@map("employee_salary_history")
+}
+
+model Group {
+  id        String          @id @default(cuid())
+  name      String
+  code      String          @unique
+  branchId  String
+  status    String          @default("ACTIVE")
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  branch    Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  employees EmployeeGroup[]
+
+  @@index([branchId, status])
+  @@map("groups")
+}
+
+model EmployeeGroup {
+  id         String    @id @default(cuid())
+  employeeId String
+  groupId    String
+  assignedAt DateTime  @default(now())
+  endedAt    DateTime?
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  group      Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, groupId])
+  @@index([groupId])
+  @@map("employee_groups")
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String
+  code        String           @unique
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  description String?
+  createdAt   DateTime         @default(now())
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id                 String                  @id @default(cuid())
+  name               String
+  email              String                  @unique
+  passwordHash       String
+  roleId             String
+  branchId           String?
+  employeeId         String?                 @unique
+  status             UserStatus              @default(ACTIVE)
+  lastLoginAt        DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  role               Role                    @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  branch             Branch?                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  employee           Employee?               @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  createdKpiRules    KpiRule[]               @relation("KpiRuleCreator")
+  createdKpiResults  KpiResult[]             @relation("KpiResultCreator")
+  changedKpiEntries  KpiEntryHistory[]       @relation("KpiEntryChangedBy")
+  createdAdjustments ManualAdjustment[]      @relation("AdjustmentCreator")
+  salaryChanges      EmployeeSalaryHistory[] @relation("SalaryChangedBy")
+  createdReviews     SalaryReview[]          @relation("SalaryReviewCreator")
+  auditLogs          AuditLog[]              @relation("AuditActor")
+
+  @@index([roleId, status])
+  @@index([branchId])
+  @@map("users")
+}
+
+model Kpi {
+  id                String        @id @default(cuid())
+  name              String
+  code              String        @unique
+  category          RuleCategory
+  description       String?
+  inputType         InputType
+  unit              String?
+  selectionOptions  Json?
+  recurrence        Recurrence    @default(MONTHLY)
+  isPayrollRelevant Boolean       @default(true)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+  positions         KpiPosition[]
+  branches          KpiBranch[]
+  employees         KpiEmployee[]
+  rules             KpiRule[]
+  results           KpiResult[]
+
+  @@index([category, isActive, deletedAt])
+  @@map("kpis")
+}
+
+model KpiPosition {
+  id         String   @id @default(cuid())
+  kpiId      String
+  positionId String
+  kpi        Kpi      @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  @@unique([kpiId, positionId])
+  @@index([positionId])
+  @@map("kpi_positions")
+}
+
+model KpiBranch {
+  id       String @id @default(cuid())
+  kpiId    String
+  branchId String
+  kpi      Kpi    @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([kpiId, branchId])
+  @@index([branchId])
+  @@map("kpi_branches")
+}
+
+model KpiEmployee {
+  id         String   @id @default(cuid())
+  kpiId      String
+  employeeId String
+  kpi        Kpi      @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([kpiId, employeeId])
+  @@index([employeeId])
+  @@map("kpi_employees")
+}
+
+model KpiRule {
+  id              String          @id @default(cuid())
+  kpiId           String
+  ruleKey         String
+  version         Int             @default(1)
+  name            String
+  calculationType CalculationType
+  minValue        Decimal?        @db.Decimal(18, 4)
+  maxValue        Decimal?        @db.Decimal(18, 4)
+  minInclusive    Boolean         @default(true)
+  maxInclusive    Boolean         @default(true)
+  resultType      ResultType
+  amountType      AmountType      @default(FIXED)
+  amount          Decimal?        @db.Decimal(18, 2)
+  rate            Decimal?        @db.Decimal(12, 4)
+  unit            String?
+  priority        Int             @default(0)
+  conditions      Json
+  config          Json?
+  exclusiveGroup  String?
+  effectiveFrom   DateTime        @db.Date
+  effectiveTo     DateTime?       @db.Date
+  isActive        Boolean         @default(true)
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  kpi             Kpi             @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  createdBy       User?           @relation("KpiRuleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  results         KpiResult[]
+
+  @@unique([ruleKey, version])
+  @@index([kpiId, isActive, effectiveFrom, effectiveTo])
+  @@index([exclusiveGroup, priority])
+  @@map("kpi_rules")
+}
+
+model KpiResult {
+  id                  String            @id @default(cuid())
+  employeeId          String
+  kpiId               String
+  kpiRuleId           String?
+  payrollPeriodId     String
+  inputValue          Decimal?          @db.Decimal(18, 4)
+  inputData           Json?
+  resultType          ResultType
+  calculatedAmount    Decimal           @default(0) @db.Decimal(18, 2)
+  explanation         String?
+  calculationSnapshot Json
+  createdById         String
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  employee            Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  kpi                 Kpi               @relation(fields: [kpiId], references: [id], onDelete: Restrict)
+  rule                KpiRule?          @relation(fields: [kpiRuleId], references: [id], onDelete: SetNull)
+  payrollPeriod       PayrollPeriod     @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  createdBy           User              @relation("KpiResultCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  history             KpiEntryHistory[]
+  payrollItems        PayrollItem[]
+
+  @@unique([employeeId, kpiId, payrollPeriodId])
+  @@index([payrollPeriodId, employeeId])
+  @@map("kpi_results")
+}
+
+model KpiEntryHistory {
+  id          String    @id @default(cuid())
+  kpiResultId String
+  oldValue    Json?
+  newValue    Json
+  changedById String
+  changedAt   DateTime  @default(now())
+  result      KpiResult @relation(fields: [kpiResultId], references: [id], onDelete: Cascade)
+  changedBy   User      @relation("KpiEntryChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([kpiResultId, changedAt])
+  @@map("kpi_entry_history")
+}
+
+model PayrollPeriod {
+  id            String              @id @default(cuid())
+  year          Int
+  month         Int
+  status        PayrollPeriodStatus @default(DRAFT)
+  openedAt      DateTime?
+  calculatedAt  DateTime?
+  approvedAt    DateTime?
+  paidAt        DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  payrolls      Payroll[]
+  kpiResults    KpiResult[]
+  adjustments   ManualAdjustment[]
+  advances      Advance[]
+  branchRewards BranchReward[]
+
+  @@unique([year, month])
+  @@index([status])
+  @@map("payroll_periods")
+}
+
+model Payroll {
+  id                  String        @id @default(cuid())
+  employeeId          String
+  payrollPeriodId     String
+  fixedSalary         Decimal       @db.Decimal(18, 2)
+  totalBonus          Decimal       @default(0) @db.Decimal(18, 2)
+  totalPenalty        Decimal       @default(0) @db.Decimal(18, 2)
+  advanceAmount       Decimal       @default(0) @db.Decimal(18, 2)
+  grossSalary         Decimal       @default(0) @db.Decimal(18, 2)
+  finalSalary         Decimal       @default(0) @db.Decimal(18, 2)
+  status              PayrollStatus @default(DRAFT)
+  calculationSnapshot Json
+  calculatedAt        DateTime?
+  approvedAt          DateTime?
+  paidAt              DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  employee            Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  payrollPeriod       PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  items               PayrollItem[]
+
+  @@unique([employeeId, payrollPeriodId])
+  @@index([payrollPeriodId, status])
+  @@map("payrolls")
+}
+
+model PayrollItem {
+  id          String          @id @default(cuid())
+  payrollId   String
+  kpiResultId String?
+  type        PayrollItemType
+  name        String
+  amount      Decimal         @db.Decimal(18, 2)
+  isDeduction Boolean         @default(false)
+  sourceType  String?
+  sourceId    String?
+  snapshot    Json?
+  createdAt   DateTime        @default(now())
+  payroll     Payroll         @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  kpiResult   KpiResult?      @relation(fields: [kpiResultId], references: [id], onDelete: SetNull)
+
+  @@index([payrollId, type])
+  @@index([sourceType, sourceId])
+  @@map("payroll_items")
+}
+
+model ManualAdjustment {
+  id              String         @id @default(cuid())
+  employeeId      String
+  payrollPeriodId String
+  type            AdjustmentType
+  amount          Decimal        @db.Decimal(18, 2)
+  reason          String
+  notes           String?
+  attachmentUrl   String?
+  createdById     String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  employee        Employee       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  payrollPeriod   PayrollPeriod  @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  createdBy       User           @relation("AdjustmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([payrollPeriodId, employeeId])
+  @@map("manual_adjustments")
+}
+
+model Advance {
+  id              String        @id @default(cuid())
+  employeeId      String
+  payrollPeriodId String
+  amount          Decimal       @default(1000000) @db.Decimal(18, 2)
+  date            DateTime      @db.Date
+  status          AdvanceStatus @default(PENDING)
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  employee        Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  payrollPeriod   PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+
+  @@index([payrollPeriodId, employeeId, status])
+  @@map("advances")
+}
+
+model CoinLedger {
+  id         String          @id @default(cuid())
+  employeeId String
+  direction  LedgerDirection
+  amount     Int
+  reason     String
+  sourceType String?
+  sourceId   String?
+  createdAt  DateTime        @default(now())
+  employee   Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, createdAt])
+  @@map("coin_ledger")
+}
+
+model BranchReward {
+  id              String             @id @default(cuid())
+  branchId        String
+  payrollPeriodId String?
+  name            String
+  amount          Decimal            @db.Decimal(18, 2)
+  status          BranchRewardStatus @default(DRAFT)
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  branch          Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  payrollPeriod   PayrollPeriod?     @relation(fields: [payrollPeriodId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, status])
+  @@map("branch_rewards")
+}
+
+model SalaryReview {
+  id          String             @id @default(cuid())
+  employeeId  String
+  dueDate     DateTime           @db.Date
+  status      SalaryReviewStatus @default(DUE)
+  notes       String?
+  createdById String?
+  completedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  employee    Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdBy   User?              @relation("SalaryReviewCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([dueDate, status])
+  @@map("salary_reviews")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  branchId   String?
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  reason     String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  branch     Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([branchId, createdAt])
+  @@map("audit_logs")
+}
